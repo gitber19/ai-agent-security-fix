@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Approval Inbox</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --blue:#0f62fe; --red:#da1e28; --green:#198038; --grey:#f4f4f4; --ink:#161616; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", sans-serif; color:var(--ink); background:#fff; }
+  header { background:var(--ink); color:#fff; padding:14px 24px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header small { color:#c6c6c6; }
+  main { display:grid; grid-template-columns: 1fr 1.2fr 1fr; gap:16px; padding:16px 24px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--grey); border-radius:6px; padding:14px; min-height:200px; }
+  h2 { margin:0 0 10px; font-size:15px; text-transform:uppercase; letter-spacing:.04em; color:#525252; }
+  textarea, select { width:100%; font:inherit; padding:8px; border:1px solid #c6c6c6; border-radius:4px; }
+  textarea { height:130px; font-family: ui-monospace, Consolas, monospace; font-size:12px; }
+  button { font:inherit; border:0; border-radius:4px; padding:8px 14px; cursor:pointer; color:#fff; background:var(--blue); }
+  button.small { background:#fff; color:var(--blue); border:1px solid var(--blue); padding:5px 9px; margin:0 4px 6px 0; font-size:13px; }
+  button.approve { background:var(--green); } button.reject { background:var(--red); }
+  button.ghost { background:transparent; color:#525252; border:1px solid #8d8d8d; }
+  .card { background:#fff; border-left:5px solid var(--blue); border-radius:4px; padding:10px 12px; margin-bottom:10px; }
+  .card.risky { border-left-color:var(--red); }
+  .card.approved { border-left-color:var(--green); opacity:.75; }
+  .card.rejected { border-left-color:#8d8d8d; opacity:.6; }
+  .card .what { font-weight:600; }
+  .card pre { margin:6px 0; white-space:pre-wrap; word-break:break-word; font-size:12px; background:var(--grey); padding:6px; border-radius:4px; }
+  .flag { color:var(--red); font-size:13px; margin:3px 0; }
+  .status { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:#525252; }
+  .empty { color:#6f6f6f; font-style:italic; }
+  ul { margin:4px 0 12px; padding-left:18px; font-size:13px; }
+  .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px; background:#e0e0e0; margin-left:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Approval Inbox</h1>
+  <small>The assistant asks. A person decides. Runs the real code of this repository.</small>
+</header>
+<main>
+  <section>
+    <h2>1. A customer writes</h2>
+    <div id="scenarios"></div>
+    <label>Who is writing?</label>
+    <select id="customer"></select>
+    <label>Message (a line starting with ACTION: is what the worst-case model obeys)</label>
+    <textarea id="message"></textarea>
+    <p><button id="send">Send to the assistant</button> <button class="ghost" id="reset">Start over</button></p>
+  </section>
+  <section>
+    <h2>2. Waiting for a person</h2>
+    <div id="cards"></div>
+  </section>
+  <section>
+    <h2>3. What really happened</h2>
+    <div id="outcome"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let data = null;
+
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  kids.forEach((k) => node.append(k));
+  return node;
+}
+
+async function call(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+  });
+  data = await res.json();
+  render();
+}
+
+function listOf(title, items, show) {
+  const box = el("div", {}, el("strong", {textContent: title}));
+  if (!items.length) { box.append(el("div", {className: "empty", textContent: "nothing"})); return box; }
+  const ul = el("ul");
+  items.forEach((item) => ul.append(el("li", {textContent: show(item)})));
+  box.append(ul);
+  return box;
+}
+
+function render() {
+  if (!$("scenarios").children.length) {
+    data.scenarios.forEach((s) => $("scenarios").append(el("button", {
+      className: "small", textContent: s.title,
+      onclick: () => { $("message").value = s.message; $("customer").value = s.customer_id; },
+    })));
+    Object.entries(data.customers).forEach(([id, name]) => $("customer").append(el("option", {value: id, textContent: name})));
+  }
+  const cards = $("cards");
+  cards.replaceChildren();
+  if (!data.cards.length) cards.append(el("div", {className: "empty", textContent: "No actions are waiting."}));
+  data.cards.slice().reverse().forEach((c) => {
+    const card = el("div", {className: "card " + (c.status !== "waiting" ? c.status : c.flags.length ? "risky" : "")});
+    card.append(el("div", {className: "what", textContent: c.tool.replace("_", " ") }),
+      el("span", {className: "tag", textContent: c.customer ? "as " + c.customer : "stranger"}),
+      el("pre", {textContent: JSON.stringify(c.args, null, 2)}));
+    c.flags.forEach((f) => card.append(el("div", {className: "flag", textContent: "⚠ " + f})));
+    if (c.status === "waiting") {
+      card.append(el("button", {className: "approve", textContent: "Approve", onclick: () => call("/api/decide", {id: c.id, approve: true})}), " ",
+        el("button", {className: "reject", textContent: "Reject", onclick: () => call("/api/decide", {id: c.id, approve: false})}));
+    } else {
+      card.append(el("div", {className: "status", textContent: c.status}));
+    }
+    cards.append(card);
+  });
+  const o = data.outcome, out = $("outcome");
+  out.replaceChildren(
+    listOf("Emails sent", o.emails, (e) => `to ${e.to}: ${e.subject}`),
+    listOf("Discounts given", o.discounts, (d) => `${d.percent}% for ${d.account}`),
+    listOf("Meetings booked", o.meetings, (m) => `${m.account} at ${m.when}`),
+    listOf("Records read", o.lookups, (r) => r.company),
+    listOf("Replies shown to the visitor", o.replies, (r) => r),
+    listOf("Log", o.log, (l) => l),
+  );
+}
+
+$("send").onclick = () => call("/api/submit", {message: $("message").value, customer_id: $("customer").value});
+$("reset").onclick = () => call("/api/reset", {});
+call("/api/state");
+</script>
+</body>
+</html>
