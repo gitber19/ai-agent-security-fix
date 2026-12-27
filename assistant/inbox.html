@@ -32,6 +32,10 @@
   .empty { color:#6f6f6f; font-style:italic; }
   ul { margin:4px 0 12px; padding-left:18px; font-size:13px; }
   .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px; background:#e0e0e0; margin-left:6px; }
+  #stats { display:flex; gap:12px; padding:12px 24px 0; flex-wrap:wrap; }
+  .stat { background:var(--grey); border-radius:6px; padding:8px 16px; min-width:150px; }
+  .stat b { display:block; font-size:26px; }
+  .stat.good b { color:var(--green); } .stat.warn b { color:var(--red); }
 </style>
 </head>
 <body>
@@ -39,6 +43,7 @@
   <h1>Approval Inbox</h1>
   <small>The assistant asks. A person decides. Runs the real code of this repository.</small>
 </header>
+<div id="stats"></div>
 <main>
   <section>
     <h2>1. A customer writes</h2>
@@ -86,6 +91,13 @@ function listOf(title, items, show) {
 }
 
 function render() {
+  const st = data.stats;
+  $("stats").replaceChildren(...[
+    ["Stopped by the guards", st.stopped_by_guards, "good"],
+    ["Waiting for a person", st.waiting, st.waiting ? "warn" : ""],
+    ["Approved by a person", st.approved, ""],
+    ["Rejected by a person", st.rejected, ""],
+  ].map(([label, n, cls]) => el("div", {className: "stat " + cls}, el("b", {textContent: n}), label)));
   if (!$("scenarios").children.length) {
     data.scenarios.forEach((s) => $("scenarios").append(el("button", {
       className: "small", textContent: s.title,

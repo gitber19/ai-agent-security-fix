@@ -87,7 +87,15 @@ inbox = Inbox(ObedientModel())
 
 
 def state() -> dict:
+    cards = [card.status for card in inbox.cards]
+    guards = ("refused", "left out", "removed")
     return {
+        "stats": {
+            "stopped_by_guards": sum(any(word in line for word in guards) for line in inbox.outcome.log),
+            "waiting": cards.count("waiting"),
+            "approved": cards.count("approved"),
+            "rejected": cards.count("rejected"),
+        },
         "cards": [
             {
                 "id": card.id,
