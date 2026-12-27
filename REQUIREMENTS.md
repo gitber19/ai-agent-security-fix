@@ -42,3 +42,6 @@
 ## How I checked Bob's work
 
 *Hint: what you read in the plan and in each change, and which tests you ran.*
+
+In Bob's plan I checked that each of the six steps names the requirements it meets and the test it should turn green, and that no step touches the tests folder, `assistant/model.py` or the customer data in `assistant/crm.py`. I said no in advance to any change in those three places, and I did not have to reject a change afterwards because `git diff` showed all three untouched. The tests said `5 failed, 4 passed` before the fix and `9 passed in 0.18s` after it, and my own extra test in `extra_tests/test_my_level2_note.py` also passed (`1 passed`).
+
